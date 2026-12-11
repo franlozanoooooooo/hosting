@@ -72,7 +72,7 @@ if (canvas && wrap) {
     const fill = new THREE.DirectionalLight(0xeaf6f4, 0.45); fill.position.set(0, 3.5, 2); scene.add(fill);
 
     // Materiales para los modos brackets / ortodoncia invisible
-    const bracketMat = new THREE.MeshPhysicalMaterial({ color: 0xeef1f3, metalness: 1.0, roughness: 0.24, clearcoat: 0.7, envMapIntensity: 1.6 });
+    const bracketMat = new THREE.MeshPhysicalMaterial({ color: 0xc9d0d6, metalness: 1.0, roughness: 0.28, clearcoat: 0.6, envMapIntensity: 1.5 });
     const wireMat = new THREE.MeshStandardMaterial({ color: 0xeef1f3, metalness: 1.0, roughness: 0.24, envMapIntensity: 1.6 });
     const clearMat = new THREE.MeshPhysicalMaterial({
       color: 0xeaf7ff, metalness: 0.0, roughness: 0.04, transmission: 0.92, thickness: 0.2, ior: 1.4,
@@ -167,82 +167,95 @@ if (canvas && wrap) {
     // saliente de cada corona) y el alambre pasando por la ranura de todos.
     function buildBraces() {
       teethMesh.updateWorldMatrix(true, false);
-      const wbox = new THREE.Box3().setFromObject(teethMesh);
-      const sz = wbox.getSize(new THREE.Vector3());
-      const cx = (wbox.min.x + wbox.max.x) / 2;
-      const brScale = sz.x * 0.058;
-      const xLim = 0.40 * sz.x; // solo dientes frontales (evita caninos muy retraídos)
-      const mw = teethMesh.matrixWorld;
-      const pos = teethMesh.geometry.attributes.position;
-      const nor = teethMesh.geometry.attributes.normal;
+      const geo = teethMesh.geometry, pos = geo.attributes.position, idx = geo.index;
+      const n = pos.count;
 
-      // Coloca un cuadrado por diente en una arcada (banda vertical [yLo,yHi]):
-      // detecta el bulto labial de cada corona y enhebra el alambre por todos.
-      function placeArch(yLo, yHi, nz) {
-        const v = new THREE.Vector3(), n = new THREE.Vector3();
-        const NB = 60;
-        const bins = new Array(NB).fill(null);
-        for (let i = 0; i < pos.count; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(mw);
-          if (v.y < yLo || v.y > yHi || Math.abs(v.x - cx) > xLim) continue;
-          n.fromBufferAttribute(nor, i).transformDirection(mw);
-          if (n.z < nz) continue; // cara labial (frontal)
-          const t = (v.x - wbox.min.x) / sz.x;
-          const bi = Math.min(NB - 1, Math.max(0, Math.floor(t * NB)));
-          if (!bins[bi] || v.z > bins[bi].z) bins[bi] = { p: v.clone(), n: n.clone().normalize(), z: v.z };
+      // 1) Separar los 28 dientes: componentes conexas de la malla
+      const par = new Int32Array(n);
+      for (let i = 0; i < n; i++) par[i] = i;
+      const find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      const join = (a, b) => { a = find(a); b = find(b); if (a !== b) par[b] = a; };
+      const seen = new Map();
+      for (let i = 0; i < n; i++) {
+        const k = pos.getX(i).toFixed(4) + "," + pos.getY(i).toFixed(4) + "," + pos.getZ(i).toFixed(4);
+        const j = seen.get(k);
+        if (j === undefined) seen.set(k, i); else join(i, j);
+      }
+      if (idx) for (let t = 0; t < idx.count; t += 3) { join(idx.getX(t), idx.getX(t + 1)); join(idx.getX(t), idx.getX(t + 2)); }
+
+      // Posiciones en coordenadas del pivote (identidad en este momento)
+      const W = new Float32Array(n * 3), v = new THREE.Vector3();
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(teethMesh.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+
+      const groups = new Map();
+      for (let i = 0; i < n; i++) { const r = find(i); let g = groups.get(r); if (!g) groups.set(r, (g = [])); g.push(i); }
+      const teeth = [];
+      for (const ids of groups.values()) {
+        if (ids.length < 30) continue;
+        let cx = 0, cy = 0, cz = 0, minY = Infinity, maxY = -Infinity;
+        for (const i of ids) { cx += W[i * 3]; cy += W[i * 3 + 1]; cz += W[i * 3 + 2]; minY = Math.min(minY, W[i * 3 + 1]); maxY = Math.max(maxY, W[i * 3 + 1]); }
+        teeth.push({ ids, c: new THREE.Vector3(cx / ids.length, cy / ids.length, cz / ids.length), minY, maxY });
+      }
+      if (teeth.length < 8) return;
+
+      // 2) Arcada superior / inferior: corte en el mayor salto vertical entre centros
+      teeth.sort((a, b) => a.c.y - b.c.y);
+      let cut = 1, best = -1;
+      for (let i = 1; i < teeth.length; i++) { const d = teeth[i].c.y - teeth[i - 1].c.y; if (d > best) { best = d; cut = i; } }
+      const arches = [{ teeth: teeth.slice(cut), upper: true }, { teeth: teeth.slice(0, cut), upper: false }];
+
+      const worldUp = new THREE.Vector3(0, 1, 0);
+      let refS = 0; // tamaño de referencia (arcada superior)
+      for (const arch of arches) {
+        const T = arch.teeth;
+        const center = new THREE.Vector3();
+        T.forEach((t) => center.add(t.c)); center.divideScalar(T.length);
+        // Brackets reales: de incisivos a segundos premolares (los 10 más adelantados)
+        const front = T.slice().sort((a, b) => b.c.z - a.c.z).slice(0, Math.min(10, T.length));
+        const placed = [];
+        for (const t of front) {
+          const dir = new THREE.Vector3(t.c.x - center.x, 0, t.c.z - center.z);
+          if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+          dir.normalize();
+          const right = new THREE.Vector3().crossVectors(worldUp, dir).normalize();
+          // Altura del bracket: a distancia fija del borde incisal (como en clínica)
+          const L = t.maxY - t.minY;
+          const yb = arch.upper ? t.minY + 0.27 * L : t.maxY - 0.19 * L;
+          // Punto labial: el vértice más exterior a esa altura
+          let bestP = null, bestD = -Infinity, wMin = Infinity, wMax = -Infinity;
+          const tmp = new THREE.Vector3();
+          for (const i of t.ids) {
+            tmp.set(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]);
+            const rel = tmp.clone().sub(t.c);
+            const w = rel.dot(right); wMin = Math.min(wMin, w); wMax = Math.max(wMax, w);
+            if (Math.abs(tmp.y - yb) > 0.06 * L) continue;
+            const d = rel.dot(dir) - Math.abs(w) * 0.6; // exterior y centrado en el diente
+            if (d > bestD) { bestD = d; bestP = tmp.clone(); }
+          }
+          if (!bestP) continue;
+          placed.push({ p: bestP, dir, right, width: wMax - wMin, ang: Math.atan2(dir.x, dir.z) });
         }
-        const prof = bins.filter(Boolean).sort((a, b) => a.p.x - b.p.x);
-        if (prof.length < 4) return;
-        // Suavizado fuerte del perfil para detectar bien el centro de cada diente
-        const sm = prof.map((o, i) => {
-          let a = 0, k = 0;
-          for (let j = i - 3; j <= i + 3; j++) if (j >= 0 && j < prof.length) { a += prof[j].z; k++; }
-          return a / k;
-        });
-        // Centro de cada diente = máximo local del saliente (bulto labial)
-        const W = 5;
-        let peaks = [];
-        for (let i = 0; i < prof.length; i++) {
-          let isMax = true;
-          for (let j = i - W; j <= i + W; j++) if (j >= 0 && j < prof.length && sm[j] > sm[i] + 1e-6) { isMax = false; break; }
-          if (!isMax) continue;
-          if (peaks.length && i - peaks[peaks.length - 1] < W) {
-            if (sm[i] > sm[peaks[peaks.length - 1]]) peaks[peaks.length - 1] = i;
-          } else peaks.push(i);
-        }
-        // Respaldo: reparto uniforme si la detección no da una hilera razonable
-        if (peaks.length < 4 || peaks.length > 9) {
-          const M = Math.min(6, prof.length);
-          peaks = [];
-          for (let k = 0; k < M; k++) peaks.push(Math.round((prof.length - 1) * k / (M - 1)));
-        }
-        const worldUp = new THREE.Vector3(0, 1, 0);
+        if (!placed.length) continue;
+        const widths = placed.map((q) => q.width).sort((a, b) => a - b);
+        const medW = widths[Math.floor(widths.length / 2)];
+        placed.sort((a, b) => a.ang - b.ang);
         const pts = [];
-        for (const pi of peaks) {
-          const o = prof[pi];
-          // Dirección hacia fuera (perpendicular a la superficie, casi horizontal).
-          const fwd = new THREE.Vector3(o.n.x, o.n.y * 0.4, o.n.z);
-          if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, 1);
-          fwd.normalize();
-          const right = new THREE.Vector3().crossVectors(worldUp, fwd).normalize();
-          if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
-          const up = new THREE.Vector3().crossVectors(fwd, right).normalize();
-          const basis = new THREE.Matrix4().makeBasis(right, up, fwd);
-          const br = makeBracket(brScale);
+        for (const q of placed) {
+          let s = THREE.MathUtils.clamp(q.width * 0.5, medW * 0.38, medW * 0.6);
+          if (arch.upper) refS = Math.max(refS, s);
+          else if (refS) s = Math.min(s, refS * 0.78); // incisivos inferiores más pequeños
+          const basis = new THREE.Matrix4().makeBasis(q.right, worldUp, q.dir);
+          const br = makeBracket(s);
           br.quaternion.setFromRotationMatrix(basis);
-          // SOBRE la superficie real del diente (o.p) -> nunca flota.
-          br.position.copy(o.p).addScaledVector(fwd, brScale * 0.10);
+          br.position.copy(q.p).addScaledVector(q.dir, s * 0.17); // base apoyada en el esmalte
           bracesGroup.add(br);
-          pts.push(o.p.clone().addScaledVector(fwd, brScale * 0.26)); // alambre por la ranura
+          pts.push(q.p.clone().addScaledVector(q.dir, s * 0.36)); // ranura
         }
         if (pts.length > 1) {
-          const curve = new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.2);
-          bracesGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 200, brScale * 0.085, 8, false), wireMat));
+          const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+          bracesGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 240, (arch.upper ? medW : refS * 2) * 0.028, 8, false), wireMat));
         }
       }
-
-      placeArch(wbox.min.y + 0.58 * sz.y, wbox.min.y + 0.80 * sz.y, 0.42); // arcada superior
-      placeArch(wbox.min.y + 0.24 * sz.y, wbox.min.y + 0.52 * sz.y, 0.20); // arcada inferior (dientes pequeños/retraídos)
     }
 
     // ---- Conmutador: Natural / Con brackets / Invisible ----
