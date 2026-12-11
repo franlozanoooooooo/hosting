@@ -143,8 +143,14 @@ if (canvas && wrap) {
         }
       });
 
+      // Calcular brackets/férula SIEMPRE con la boca en posición neutra:
+      // la animación de scroll puede haber girado el pivote antes de cargar el modelo.
+      const savedRot = pivot.rotation.clone(), savedPos = pivot.position.clone();
+      pivot.rotation.set(0, 0, 0); pivot.position.set(0, 0, 0);
       pivot.updateMatrixWorld(true);
       if (teethMesh) { buildAligner(); buildBraces(); }
+      pivot.rotation.copy(savedRot); pivot.position.copy(savedPos);
+      pivot.updateMatrixWorld(true);
 
       buildToggle();
       resize();
