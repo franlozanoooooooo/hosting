@@ -956,3 +956,94 @@ form input, form textarea, form select, .svc-search {
 .float-card .fc-ic { background: rgba(47,163,160,.16); color: var(--bright-2); }
 .float-card .stars { color: var(--gold); }
 .hours .closed { color: #e08b83; }
+
+/* ============================================================
+   UPGRADE PREMIUM — contraste completo en oscuro + acabado editorial
+   ============================================================ */
+:root {
+  --accent-grad: linear-gradient(100deg, #7fd6ce 0%, #2fa3a0 45%, #d9b77a 100%);
+  --glow: 0 0 0 1px rgba(127,214,206,.18), 0 18px 50px rgba(47,163,160,.18);
+}
+
+/* Grano de película sutil sobre toda la página */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 9999; pointer-events: none; opacity: .045;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* --- Contraste: textos que seguían oscuros --- */
+.site-header .brand-logo { filter: brightness(0) invert(1); opacity: .96; }
+.hero-cta .phone-inline, .trust-item strong, .quote, .faq-item summary, .hours .day,
+.form label, .ba-caption, .video-tile figcaption, .brand-fallback { color: #f2f0ea; }
+.hero-points li, .hero-points span { color: #b9cbc7; }
+.hero-points svg, .hero-cta .phone-inline svg, .trust-item svg { color: var(--bright-2); }
+.eyebrow, .section-ink .eyebrow { color: var(--bright-2); }
+.eyebrow::before, .section-ink .eyebrow::before { background: var(--accent-grad); width: 34px; }
+.team-card .role, .card .more, .svc-card .more, .info-card a:hover, .breadcrumb a:hover,
+.nav-links > li > a:not(.btn):hover, .nav-links a.active, .quote .mark { color: var(--bright-2); }
+.nav-links > li > a:not(.btn)::after { background: var(--accent-grad); }
+.cat-card .cat-tag, .video-facade .vbadge { background: rgba(10,16,17,.72); color: var(--bright-2); backdrop-filter: blur(6px); border: 1px solid rgba(127,214,206,.25); }
+.team-card { background: #12181a; border-color: var(--border); }
+.team-card h3 { color: #f5f3ec; }
+
+/* FAQ en oscuro */
+.faq-item { background: #11181a; border-color: var(--border); }
+.faq-item[open] { border-color: rgba(127,214,206,.3); box-shadow: var(--glow); }
+.faq-item summary .chev { background: rgba(47,163,160,.16); color: var(--bright-2); }
+.faq-item p, .faq-item .faq-a { color: var(--muted); }
+
+/* --- Titulares: acento en degradado teal→oro --- */
+h1 em, h2 em, .hero h1 em {
+  font-style: italic; background: var(--accent-grad); -webkit-background-clip: text; background-clip: text;
+  color: transparent; padding-right: .06em;
+}
+h2 { letter-spacing: -0.02em; }
+
+/* Cifras con degradado */
+.stat .num, .section-ink .stat .num, .finance .fin-card strong {
+  background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* --- Botones con brillo y halo --- */
+.btn-primary { background: linear-gradient(120deg, #1b8a95, #15707d 55%, #0f5b66); box-shadow: 0 12px 30px rgba(47,163,160,.28), inset 0 1px 0 rgba(255,255,255,.18); }
+.btn-primary:hover { box-shadow: 0 16px 40px rgba(47,163,160,.42), inset 0 1px 0 rgba(255,255,255,.22); }
+
+/* --- Tarjetas con foco que sigue al ratón --- */
+.card, .tcard, .tech-card, .info-card, .post-card, .svc-card, .team-card { position: relative; isolation: isolate; }
+.card::before, .tcard::before, .tech-card::before, .info-card::before, .post-card::before, .svc-card::before, .team-card::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; opacity: 0; transition: opacity .35s ease; pointer-events: none;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(127,214,206,.13), transparent 45%);
+}
+.card:hover::before, .tcard:hover::before, .tech-card:hover::before, .info-card:hover::before, .post-card:hover::before, .svc-card:hover::before, .team-card:hover::before { opacity: 1; }
+.card:hover, .tcard:hover, .tech-card:hover, .post-card:hover, .svc-card:hover, .team-card:hover { border-color: rgba(127,214,206,.28); }
+
+/* --- Marquee de tratamientos --- */
+.marquee { overflow: hidden; border-bottom: 1px solid var(--border); background: #080c0d; padding: 26px 0; }
+.marquee-track { display: flex; width: max-content; gap: 0; animation: marquee 38s linear infinite; }
+.marquee:hover .marquee-track { animation-play-state: paused; }
+.marquee span { font-family: var(--display); font-size: clamp(1.6rem, 3.2vw, 2.6rem); font-weight: 500; white-space: nowrap; padding: 0 28px; color: transparent; -webkit-text-stroke: 1px rgba(233,239,237,.35); }
+.marquee span.fill { color: #f2f0ea; -webkit-text-stroke: 0; font-style: italic; }
+.marquee i { color: var(--gold); font-style: normal; align-self: center; font-size: 1.2rem; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+
+/* --- Título del héroe palabra a palabra --- */
+.hero h1 .w { display: inline-block; opacity: 0; transform: translateY(.45em) rotate(2deg); filter: blur(6px);
+  animation: wordIn .9s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 70ms + 150ms); }
+@keyframes wordIn { to { opacity: 1; transform: none; filter: none; } }
+
+/* Indicador de scroll en el héroe */
+.scroll-cue { position: absolute; left: 50%; bottom: 26px; z-index: 2; transform: translateX(-50%); width: 24px; height: 38px; border: 1.5px solid rgba(233,239,237,.3); border-radius: 14px; }
+.scroll-cue::after { content: ""; position: absolute; left: 50%; top: 7px; width: 4px; height: 8px; margin-left: -2px; border-radius: 2px; background: var(--bright-2); animation: cue 1.8s ease-in-out infinite; }
+@keyframes cue { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(14px); } }
+
+/* Pie: marca de agua en degradado */
+.footer-wordmark { background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; opacity: .14; }
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track, .scroll-cue::after { animation: none; }
+  .hero h1 .w { animation: none; opacity: 1; transform: none; filter: none; }
+}
+@media (max-width: 860px) { .scroll-cue { display: none; } }
+/* Palabras del héroe dentro de <em>: el degradado va en cada palabra */
+.hero h1 em:has(.w) { background: none; color: inherit; }
+.hero h1 em .w { background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .04em; }
